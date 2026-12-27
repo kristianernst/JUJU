@@ -1,0 +1,27 @@
+# Xcode / Swift
+Mai.xcodeproj/
+DerivedData/
+build/
+.build/
+*.xcuserstate
+*.xcuserdata/
+.DS_Store
+
+# Python bridge
+bridge/.venv/
+bridge/.pytest_cache/
+bridge/__pycache__/
+bridge/*.pyc
+bridge/oauth.json
+bridge/browser.json
+bridge/.env
+bridge/.bridge.log
+bridge/.tunnel.log
+bridge/.tunnel.pids
+
+# Mai's voice model (134 MB). Run scripts/fetch-voice.sh to download it.
+Mai/Resources/PhononVoice/*
+!Mai/Resources/PhononVoice/NOTICE.md
+
+# What a screen recording leaves behind.
+*.gesture-telemetry.json

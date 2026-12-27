@@ -1,0 +1,46 @@
+#!/bin/zsh
+# Maintainers only. Xcode copies the generated resources directly into Juju.
+set -eu
+if (( $# > 1 )) || [[ -n ${1:-} && $1 != --check ]]; then
+    echo "Usage: $0 [--check]" >&2
+    exit 2
+fi
+source_dir=${0:A:h}
+resources="${source_dir:h:h:h}/Mai/Resources"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cd "$stage"
+cp "$source_dir"/{package.json,package-lock.json,platform.js,conversation.js,LICENSE.txt} .
+# The lock file names every package by its hash, the bundler too, and none may run anything while it's installed.
+npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+node_modules/.bin/esbuild conversation.js --bundle --minify --format=iife --target=safari26 --outfile=PhonePi.txt --metafile=build.json --log-level=warning
+
+# A package from somebody else would also need a notice. Nothing may load at runtime.
+node --input-type=commonjs > PhonePi-Licenses.txt <<'JS'
+const { readFileSync } = require("fs")
+const [bundle] = Object.values(require("./build.json").outputs)
+if (bundle.imports.length) throw Error("Expected one self-contained bundle")
+const license = readFileSync("LICENSE.txt", "utf8"), packages = new Set()
+for (const [file, { bytesInOutput }] of Object.entries(bundle.inputs)) {
+    if (!bytesInOutput || ["conversation.js", "platform.js"].includes(file)) continue
+    const [, name] = file.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)/)
+    if (!name.startsWith("@earendil-works/")) throw Error("Review the license for " + file)
+    const package = require(`./node_modules/${name}/package.json`)
+    if (package.license !== "MIT") throw Error(`${name} is ${package.license} now`)
+    for (const [line] of readFileSync(file, "utf8").matchAll(/Copyright \(c\).*/g)) {
+        if (!license.includes(line.trim())) throw Error(`${file} needs its own notice: ${line}`)
+    }
+    packages.add(`${name} ${package.version}`)
+}
+console.log(`Pi, https://github.com/earendil-works/pi\n${[...packages].sort().join("\n")}\n`)
+console.log(license.trim())
+JS
+
+for file in PhonePi.txt PhonePi-Licenses.txt; do
+    if [[ ${1:-} == --check ]]; then
+        cmp "$file" "$resources/$file"
+    else
+        cp "$file" "$resources/$file"
+    fi
+done
+shasum -a 256 PhonePi.txt PhonePi-Licenses.txt
